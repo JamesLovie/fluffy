@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"fluffy/internal/config"
-	"fluffy/internal/decoy"
-	"fluffy/internal/engine"
-	"fluffy/internal/event"
-	"fluffy/internal/watch"
+	"github.com/JamesLovie/fluffy/internal/config"
+	"github.com/JamesLovie/fluffy/internal/decoy"
+	"github.com/JamesLovie/fluffy/internal/engine"
+	"github.com/JamesLovie/fluffy/internal/event"
+	"github.com/JamesLovie/fluffy/internal/watch"
 )
 
 // pretendWall records blocks and changes nothing.

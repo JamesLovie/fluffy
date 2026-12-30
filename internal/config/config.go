@@ -16,7 +16,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"fluffy/internal/secret"
+	"github.com/JamesLovie/fluffy/internal/secret"
 )
 
 const (

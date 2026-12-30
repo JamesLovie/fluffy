@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"hash/fnv"
 	"net/netip"
-	"net/url"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 
-	"fluffy/internal/event"
+	"github.com/JamesLovie/fluffy/internal/event"
+	"github.com/JamesLovie/fluffy/internal/lists"
 )
 
 type Severity string
@@ -48,10 +48,13 @@ type Signal struct {
 	Points int       `json:"points"`
 	Why    string    `json:"why"`
 	Last   time.Time `json:"last"`
+	List   string    `json:"list,omitempty"`   // the shared list it came from
+	Backed bool      `json:"backed,omitempty"` // the owner lets this list lead to a block
 }
 
 type Verdict struct {
 	Score    int
+	Own      int // the part that may lead to a block without a person
 	Severity Severity
 	Signals  []Signal
 	Clues    []string      // hints that software, perhaps an AI agent, is driving this
@@ -63,6 +66,7 @@ const (
 	fastWindow = 5 * time.Minute
 	maxPaths   = 400
 	maxTracked = 20000
+	maxShared  = 40 // points that all lists on "ask" can add together
 )
 
 type tracker struct {
@@ -79,8 +83,9 @@ type tracker struct {
 }
 
 type Engine struct {
-	Bait func(string) bool // reports whether text holds a decoy credential
-	seen map[netip.Addr]*tracker
+	Bait  func(string) bool // reports whether text holds a decoy credential
+	lists *lists.Matcher
+	seen  map[netip.Addr]*tracker
 }
 
 func New(bait func(string) bool) *Engine {
@@ -101,18 +106,6 @@ var probes = []struct {
 }
 
 var scannerRe = regexp.MustCompile(`(?i)\b(?:sqlmap|nuclei|nikto|ffuf|gobuster|feroxbuster|dirbuster|masscan|zgrab|wpscan|dalfox|nmap scripting engine)\b`)
-
-func decode(s string) string {
-	// Attackers often encode twice to slip past simple filters.
-	for range 2 {
-		d, err := url.QueryUnescape(s)
-		if err != nil || d == s {
-			break
-		}
-		s = d
-	}
-	return strings.ToLower(s)
-}
 
 // Observe records one event and returns the current verdict for its address.
 func (e *Engine) Observe(ev event.Event) Verdict {
@@ -184,7 +177,7 @@ func (e *Engine) Observe(ev event.Event) Verdict {
 	}
 
 	if ev.Kind == event.Web || ev.Kind == event.DecoyVisit || ev.Kind == event.DecoyUsed {
-		text := decode(ev.Path)
+		text := lists.Normal(ev.Path)
 		for _, p := range probes {
 			if p.re.MatchString(text) || (p.name == "jndi" && p.re.MatchString(strings.ToLower(ev.Agent))) {
 				t.probes[p.name] = now
@@ -220,6 +213,13 @@ func (e *Engine) Observe(ev event.Event) Verdict {
 			}
 		}
 	}
+	for _, h := range e.lists.Match(ev) {
+		name := "list:" + h.List
+		raise(name, h.Points, h.Why)
+		s := t.signals[name]
+		s.List, s.Backed = h.List, h.Trusted
+		t.signals[name] = s
+	}
 	v := t.verdict(now)
 	v.Lead = append(v.Lead, t.lead...)
 	if grew && len(t.lead) < 10 {
@@ -230,12 +230,17 @@ func (e *Engine) Observe(ev event.Event) Verdict {
 
 func (t *tracker) verdict(now time.Time) Verdict {
 	var v Verdict
+	shared := 0
 	for name, s := range t.signals {
 		if now.Sub(s.Last) > keep {
 			delete(t.signals, name)
 			continue
 		}
-		v.Score += s.Points
+		if s.List != "" && !s.Backed {
+			shared += s.Points
+		} else {
+			v.Own += s.Points
+		}
 		v.Signals = append(v.Signals, s)
 	}
 	sort.Slice(v.Signals, func(i, j int) bool {
@@ -244,6 +249,7 @@ func (t *tracker) verdict(now time.Time) Verdict {
 		}
 		return v.Signals[i].Name < v.Signals[j].Name
 	})
+	v.Score = v.Own + min(shared, maxShared)
 	v.Severity = FromScore(v.Score)
 	// These are clues only and add no points: people and simple scripts can do
 	// the same things, and a careful agent may do neither.
@@ -268,6 +274,19 @@ func since(ts []time.Time, from time.Time) int {
 		n++
 	}
 	return n
+}
+
+// SetLists replaces the shared lists. What the old lists said is dropped, so a
+// list that was removed or trusted less has no effect from that moment.
+func (e *Engine) SetLists(m *lists.Matcher) {
+	e.lists = m
+	for _, t := range e.seen {
+		for name, s := range t.signals {
+			if s.List != "" {
+				delete(t.signals, name)
+			}
+		}
+	}
 }
 
 // Forget clears what is known about an address, after a person says it is fine.

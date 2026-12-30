@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"fluffy/internal/event"
+	"github.com/JamesLovie/fluffy/internal/event"
 )
 
 // Common and combined log formats, as written by nginx and Apache.

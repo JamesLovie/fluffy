@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"fluffy/internal/safe"
+	"github.com/JamesLovie/fluffy/internal/safe"
 )
 
 type Update struct {

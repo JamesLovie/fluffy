@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"fluffy/internal/config"
-	"fluffy/internal/contain"
-	"fluffy/internal/event"
-	"fluffy/internal/investigate"
-	"fluffy/internal/rules"
+	"github.com/JamesLovie/fluffy/internal/config"
+	"github.com/JamesLovie/fluffy/internal/contain"
+	"github.com/JamesLovie/fluffy/internal/event"
+	"github.com/JamesLovie/fluffy/internal/investigate"
+	"github.com/JamesLovie/fluffy/internal/rules"
 )
 
 type wall struct {

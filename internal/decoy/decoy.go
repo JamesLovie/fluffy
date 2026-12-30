@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"fluffy/internal/event"
+	"github.com/JamesLovie/fluffy/internal/event"
 )
 
 // Bait is unique to each install, so seeing any part of it used is near-certain

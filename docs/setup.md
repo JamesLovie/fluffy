@@ -1,30 +1,19 @@
 # Setting up Fluffy
 
-## Start at boot on Linux
+## Keep it running
+
+`sudo fluffy setup` offers this. To do it later:
 
 ```sh
-sudo cp fluffy /usr/local/bin/
-sudo fluffy init
-sudo cp deploy/fluffy.service /etc/systemd/system/
-sudo systemctl enable --now fluffy
-journalctl -u fluffy -f
+sudo fluffy service install
+sudo fluffy service logs
 ```
 
-You need `nftables`, which most current Linux systems include. Fluffy adds one table of its own, called `fluffy`, and leaves your other rules alone.
+`fluffy service` also takes `start`, `stop`, `restart` and `remove`. After you update Fluffy, run `sudo fluffy service install` again.
 
-## Start at boot on macOS
+On Linux this uses systemd, and you need `nftables`, which most current systems include. Fluffy adds one table of its own, called `fluffy`, and leaves your other rules alone.
 
-```sh
-sudo cp fluffy /usr/local/bin/
-sudo fluffy init
-sudo cp deploy/io.fluffy.guard.plist /Library/LaunchDaemons/
-sudo launchctl bootstrap system /Library/LaunchDaemons/io.fluffy.guard.plist
-tail -f /var/log/fluffy.log
-```
-
-To stop it: `sudo launchctl bootout system/io.fluffy.guard`.
-
-Fluffy uses the firewall built into macOS (`pf`), in a section of its own. It does not edit `/etc/pf.conf`. On a Mac, blocks are lifted while Fluffy is stopped and come back when it starts.
+On a Mac this uses launchd. The background copy lives in `/Library/Application Support/Fluffy/bin`, because on some Macs an ordinary account can change `/usr/local/bin`. Fluffy uses the firewall built into macOS (`pf`), in a section of its own. It does not edit `/etc/pf.conf`. On a Mac, blocks are lifted while Fluffy is stopped and come back when it starts.
 
 A home Mac that runs no website and has Remote Login off gives attackers little to touch. Fluffy then mostly watches important system files.
 
@@ -69,8 +58,8 @@ Create an incoming webhook in Slack, Mattermost or a similar tool. Then:
 sudo fluffy key set webhook      # paste the webhook address
 ```
 
-Set `webhook = "store:webhook"` under `[alerts]` in the settings file and restart Fluffy.
+Then run `sudo fluffy config set alerts.webhook store:webhook` and restart Fluffy.
 
 ## Remove Fluffy
 
-Stop Fluffy, then run `sudo fluffy uninstall-firewall`. Delete `/usr/local/bin/fluffy`, `/etc/fluffy`, and `/var/lib/fluffy` (on a Mac, `/Library/Application Support/Fluffy`). Remove stored keys first with `sudo fluffy key delete NAME`.
+Run `sudo fluffy service remove`, then `sudo fluffy uninstall-firewall`. Delete `/usr/local/bin/fluffy`, `/etc/fluffy`, and `/var/lib/fluffy` (on a Mac, `/Library/Application Support/Fluffy`). Remove stored keys first with `sudo fluffy key delete NAME`.

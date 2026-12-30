@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -9,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"fluffy/internal/audit"
-	"fluffy/internal/config"
-	"fluffy/internal/contain"
-	"fluffy/internal/control"
-	"fluffy/internal/engine"
-	"fluffy/internal/investigate"
-	"fluffy/internal/secret"
+	"github.com/JamesLovie/fluffy/internal/audit"
+	"github.com/JamesLovie/fluffy/internal/config"
+	"github.com/JamesLovie/fluffy/internal/contain"
+	"github.com/JamesLovie/fluffy/internal/control"
+	"github.com/JamesLovie/fluffy/internal/engine"
+	"github.com/JamesLovie/fluffy/internal/lists"
+	"github.com/JamesLovie/fluffy/internal/secret"
 )
 
 func action(name string) func([]string, config.Config) error {
@@ -50,6 +49,9 @@ func runStatus(_ []string, c config.Config) error {
 		fmt.Println("           " + s.Problem)
 	}
 	fmt.Println("Model:     " + s.Model)
+	if s.Lists != "" {
+		fmt.Println("Rules:     Fluffy's own, and shared lists: " + s.Lists)
+	}
 	if s.Updates != "" {
 		fmt.Println("Updates:   " + s.Updates)
 	}
@@ -128,7 +130,11 @@ func runShow(args []string, c config.Config) error {
 func printIncident(in engine.Incident) {
 	fmt.Printf("%s  %s  from %s  (%d events)\n\nWhy Fluffy growled:\n", in.ID, in.Severity, source(in), in.Events)
 	for _, s := range in.Signals {
-		fmt.Printf("  %3d  %s\n", s.Points, s.Why)
+		why := s.Why
+		if s.List != "" {
+			why += " (shared list " + s.List + ")"
+		}
+		fmt.Printf("  %3d  %s\n", s.Points, why)
 	}
 	if len(in.Clues) > 0 {
 		fmt.Println("\nClues that software or an AI agent is driving this (not proof):")
@@ -241,14 +247,23 @@ func runCheck(_ []string, c config.Config) error {
 	inv, name, err := openModel(c)
 	if err == nil && inv != nil {
 		fmt.Println("  ...      asking the model a test question")
-		ctx, cancel := context.WithTimeout(context.Background(), c.Model.Timeout.D())
 		begin := time.Now()
-		_, err = inv.Investigate(ctx, investigate.Case{Severity: "medium", Signals: []string{"opened a decoy page that no real page links to"},
-			Evidence: []string{"12:00:00 GET /.env -> status 404 agent=\"curl/8\""}})
-		cancel()
+		err = testModel(c)
 		name += fmt.Sprintf(" answered in %.0fs", time.Since(begin).Seconds())
 	}
 	line("model", err, name)
+	subs, err := lists.NewStore(c.StateDir).All()
+	line("shared rule lists", err, fmt.Sprintf("%d; run \"fluffy lists\" for details", len(subs)))
+	for _, s := range subs {
+		if s.Problem != "" && !s.Off {
+			line("list "+s.Name, errors.New(s.Problem), "")
+		}
+	}
+	if err := control.NewClient(c.StateDir).Get("/status", &engine.Status{}); err != nil {
+		fmt.Printf("  note     guard: %v\n", err)
+	} else {
+		line("guard", nil, "running")
+	}
 	if bad > 0 {
 		return errors.New("some checks failed")
 	}

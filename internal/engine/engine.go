@@ -16,15 +16,16 @@ import (
 	"sync"
 	"time"
 
-	"fluffy/internal/audit"
-	"fluffy/internal/config"
-	"fluffy/internal/contain"
-	"fluffy/internal/decoy"
-	"fluffy/internal/event"
-	"fluffy/internal/investigate"
-	"fluffy/internal/rules"
-	"fluffy/internal/safe"
-	"fluffy/internal/watch"
+	"github.com/JamesLovie/fluffy/internal/audit"
+	"github.com/JamesLovie/fluffy/internal/config"
+	"github.com/JamesLovie/fluffy/internal/contain"
+	"github.com/JamesLovie/fluffy/internal/decoy"
+	"github.com/JamesLovie/fluffy/internal/event"
+	"github.com/JamesLovie/fluffy/internal/investigate"
+	"github.com/JamesLovie/fluffy/internal/lists"
+	"github.com/JamesLovie/fluffy/internal/rules"
+	"github.com/JamesLovie/fluffy/internal/safe"
+	"github.com/JamesLovie/fluffy/internal/watch"
 )
 
 type Incident struct {
@@ -32,6 +33,7 @@ type Incident struct {
 	Source     string              `json:"source,omitempty"`
 	Severity   rules.Severity      `json:"severity"`
 	Score      int                 `json:"score"`
+	Own        int                 `json:"own_score"` // without shared lists that may only raise suspicion
 	Opened     time.Time           `json:"opened"`
 	Updated    time.Time           `json:"updated"`
 	Events     int                 `json:"events"`
@@ -52,6 +54,7 @@ type Proposal struct {
 	Status string    `json:"status"` // "waiting", "done", "denied" or "failed"
 	Note   string    `json:"note,omitempty"`
 	At     time.Time `json:"at"`
+	Shared bool      `json:"shared,omitempty"` // held back because it rests on a shared list
 }
 
 type Block struct {
@@ -81,6 +84,7 @@ type Status struct {
 	Waiting  int               `json:"waiting_for_you"`
 	Blocks   []Block           `json:"blocks"`
 	Updates  string            `json:"updates,omitempty"`
+	Lists    string            `json:"lists,omitempty"`
 }
 
 type Investigator interface {
@@ -109,10 +113,14 @@ type Engine struct {
 	queue   chan string
 	sources map[string]string
 	updates string
+	lists   string
 	now     func() time.Time
 }
 
-const maxIncidents = 500
+const (
+	maxIncidents = 500
+	blockScore   = 70 // what a block without a person needs
+)
 
 func statePath(dir string) string { return filepath.Join(dir, "state.json") }
 
@@ -198,6 +206,35 @@ func (e *Engine) Report(source string, err error) {
 	e.sources[source] = msg
 }
 
+// SetLists puts a new set of shared lists to work.
+func (e *Engine) SetLists(m *lists.Matcher, subs []lists.Sub) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	on, problems := 0, 0
+	for _, s := range subs {
+		if s.Off {
+			continue
+		}
+		on++
+		if s.Problem != "" {
+			problems++
+		}
+		_ = e.log("fluffy", "shared list in use", s.Name, fmt.Sprintf("version %d, trust %s, sha256 %.16s", s.Version, s.Trust, s.Hash))
+	}
+	m.Alert = func(name string) { // called from Handle, which holds the lock
+		_ = e.log("fluffy", "shared list set aside", name, "it matched most visitors")
+		e.o.Alert(fmt.Sprintf("Fluffy: the shared list %s matched most of your visitors, so it is set aside for an hour. It may be broken or hijacked. To remove it, run: fluffy lists remove %s", name, name))
+	}
+	e.rules.SetLists(m)
+	e.lists = ""
+	if on > 0 {
+		e.lists = fmt.Sprintf("%d in use", on)
+	}
+	if problems > 0 {
+		e.lists += fmt.Sprintf(", %d with a problem; run: fluffy lists", problems)
+	}
+}
+
 func (e *Engine) SetUpdates(s string) { e.mu.Lock(); e.updates = s; e.mu.Unlock() }
 
 func (e *Engine) save() error {
@@ -274,13 +311,23 @@ func (e *Engine) Handle(ev event.Event) {
 	if v.Score > in.Score {
 		in.Score = v.Score
 	}
+	in.Own = max(in.Own, v.Own)
 	if v.Severity.Rank() > in.Severity.Rank() {
 		in.Severity = v.Severity
 	}
+	reason := why(v.Signals[0])
+	// Fluffy's own rules may catch up with what a shared list only suspected.
+	p := in.Proposal
+	sure := p != nil && p.Shared && p.Status == "waiting" && in.Own >= blockScore
+	if sure {
+		in.Proposal = nil
+	}
 	if in.Severity == was {
+		if sure {
+			e.contain(in, ev.IP, reason)
+		}
 		return
 	}
-	reason := v.Signals[0].Why
 	_ = e.log("rules", "incident "+string(in.Severity), in.ID, in.Source+": "+reason)
 	if in.Severity.Rank() >= rules.High.Rank() {
 		e.contain(in, ev.IP, reason)
@@ -289,6 +336,13 @@ func (e *Engine) Handle(ev event.Event) {
 		}
 	}
 	e.ask(in)
+}
+
+func why(s rules.Signal) string {
+	if s.List == "" {
+		return s.Why
+	}
+	return s.Why + " (shared list " + s.List + ")"
 }
 
 func (e *Engine) outcome(in *Incident) string {
@@ -391,6 +445,10 @@ func (e *Engine) contain(in *Incident, ip netip.Addr, reason string) {
 	}
 	p := &Proposal{Action: "block", By: "rules", Reason: reason, Status: "waiting", At: e.now()}
 	in.Proposal = p
+	if in.Own < blockScore && e.o.Config.Mode == config.ModeGuard {
+		p.Shared, p.Note = true, "a shared list tipped the balance, so Fluffy asks first"
+		return
+	}
 	if err := e.allowAuto(ip); err != nil {
 		p.Note = err.Error()
 		return
@@ -479,6 +537,11 @@ func (e *Engine) investigate(ctx context.Context, id string) {
 	e.calls = append(e.calls, e.now())
 	c := investigate.Case{Severity: string(in.Severity), Clues: in.Clues}
 	for _, s := range in.Signals {
+		// A stranger wrote the words in a shared list, so the model never sees them.
+		if s.List != "" {
+			c.Signals = append(c.Signals, "matched a shared list that the owner subscribes to")
+			continue
+		}
 		c.Signals = append(c.Signals, s.Why)
 	}
 	for _, l := range in.Evidence {
@@ -544,7 +607,7 @@ func (e *Engine) Status() Status {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	s := Status{Mode: e.o.Config.Mode, Paused: e.st.Paused, Firewall: e.o.Firewall.Name(), Problem: e.o.Problem,
-		Model: e.o.ModelName, Sources: map[string]string{}, Blocks: append([]Block{}, e.st.Blocks...), Updates: e.updates}
+		Model: e.o.ModelName, Sources: map[string]string{}, Blocks: append([]Block{}, e.st.Blocks...), Updates: e.updates, Lists: e.lists}
 	for k, v := range e.sources {
 		s.Sources[k] = v
 	}

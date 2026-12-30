@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"fluffy/internal/safe"
+	"github.com/JamesLovie/fluffy/internal/safe"
 )
 
 type Firewall interface {

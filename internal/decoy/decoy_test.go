@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"fluffy/internal/event"
+	"github.com/JamesLovie/fluffy/internal/event"
 )
 
 func visit(t *testing.T, s *Server, remote, xff, method, target, body string, hdr ...string) (string, event.Event) {

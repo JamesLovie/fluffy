@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"fluffy/internal/event"
+	"github.com/JamesLovie/fluffy/internal/event"
 )
 
 var (

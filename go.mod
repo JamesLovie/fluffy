@@ -1,4 +1,4 @@
-module fluffy
+module github.com/JamesLovie/fluffy
 
 go 1.27.5
 

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"syscall"
 
-	"fluffy/internal/safe"
+	"github.com/JamesLovie/fluffy/internal/safe"
 )
 
 // Value is a secret that hides itself in logs, errors, JSON and formatted text.

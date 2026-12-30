@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"fluffy/internal/event"
+	"github.com/JamesLovie/fluffy/internal/event"
 )
 
 func TestSSH(t *testing.T) {

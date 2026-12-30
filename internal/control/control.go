@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"fluffy/internal/engine"
+	"github.com/JamesLovie/fluffy/internal/engine"
 )
 
 func Path(stateDir string) string { return filepath.Join(stateDir, "fluffy.sock") }
@@ -57,7 +57,7 @@ func Listen(stateDir string) (net.Listener, error) {
 	return ln, err
 }
 
-func Serve(ctx context.Context, ln net.Listener, e *engine.Engine) error {
+func Serve(ctx context.Context, ln net.Listener, e *engine.Engine, reloadLists func() error) error {
 	mux := http.NewServeMux()
 	send := func(w http.ResponseWriter, v any, err error) {
 		w.Header().Set("Content-Type", "application/json")
@@ -94,6 +94,7 @@ func Serve(ctx context.Context, ln net.Listener, e *engine.Engine) error {
 	do("/unblock", e.Unblock)
 	do("/pause", func(string) (string, error) { return e.Pause(true) })
 	do("/resume", func(string) (string, error) { return e.Pause(false) })
+	do("/lists/reload", func(string) (string, error) { return "", reloadLists() })
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	stop := context.AfterFunc(ctx, func() { _ = srv.Close() })
 	defer stop()
@@ -102,6 +103,9 @@ func Serve(ctx context.Context, ln net.Listener, e *engine.Engine) error {
 	}
 	return nil
 }
+
+// ErrNotRunning means that no Fluffy answers here.
+var ErrNotRunning = errors.New("Fluffy is not running here. Start it with \"fluffy run\", or add sudo if you started it with sudo")
 
 type Client struct{ http *http.Client }
 
@@ -124,7 +128,7 @@ func (c *Client) call(method, path string, in, out any) error {
 		if errors.Is(err, os.ErrPermission) {
 			return errors.New("Fluffy runs under another account; try again with sudo")
 		}
-		return errors.New("Fluffy is not running here. Start it with \"fluffy run\", or add sudo if you started it with sudo")
+		return ErrNotRunning
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {

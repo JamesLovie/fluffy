@@ -11,7 +11,7 @@ import (
 	"net/url"
 	"time"
 
-	"fluffy/internal/secret"
+	"github.com/JamesLovie/fluffy/internal/secret"
 )
 
 // Send posts {"text": ...}, which Slack, Mattermost and similar tools accept. The

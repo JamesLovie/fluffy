@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"fluffy/internal/config"
-	"fluffy/internal/secret"
+	"github.com/JamesLovie/fluffy/internal/config"
+	"github.com/JamesLovie/fluffy/internal/secret"
 )
 
 const good = `{"summary":"s","assessment":"attack","confidence":"high","ai_driven":"likely","reasoning":"r","next_steps":["a"],"propose_block":true}`

@@ -8,9 +8,9 @@ import (
 	"os"
 	"time"
 
-	"fluffy/internal/config"
-	"fluffy/internal/event"
-	"fluffy/internal/safe"
+	"github.com/JamesLovie/fluffy/internal/config"
+	"github.com/JamesLovie/fluffy/internal/event"
+	"github.com/JamesLovie/fluffy/internal/safe"
 )
 
 const maxLine = 64 << 10

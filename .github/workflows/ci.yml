@@ -22,6 +22,21 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go run ./cmd/fluffy demo
+      - run: go run ./cmd/fluffy lists check rules/*.toml
+      - name: Real setup and background service
+        run: |
+          go build -o fluffy ./cmd/fluffy
+          sudo ./fluffy setup --yes
+          sudo ./fluffy lists add rules/community.toml
+          sudo ./fluffy service install
+          for i in 1 2 3 4 5 6 7 8 9 10; do sudo ./fluffy status && break; sleep 2; done
+          sudo ./fluffy status
+          sudo ./fluffy lists off community
+          sudo ./fluffy service restart
+          sleep 5
+          sudo ./fluffy status
+          sudo ./fluffy service remove
+          sudo ./fluffy audit
       - name: Real firewall (Linux)
         if: runner.os == 'Linux'
         run: |

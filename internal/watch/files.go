@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"fluffy/internal/event"
+	"github.com/JamesLovie/fluffy/internal/event"
 )
 
 // DefaultFiles are places attackers change to stay in or to gain power.

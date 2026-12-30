@@ -1,0 +1,65 @@
+# The Fluffy community list. To add a rule, see docs/sharing-rules.md.
+fluffy_rules = 1
+name = "Community"
+publisher = "The Fluffy project"
+about = "Web addresses that attackers try and ordinary visitors have no reason to open"
+homepage = "https://github.com/JamesLovie/fluffy"
+license = "Apache-2.0"
+version = 1
+
+[[rule]]
+id = "phpunit-eval"
+why = "tried to run code through a forgotten PHPUnit test file"
+path_contains = ["/phpunit/src/util/php/eval-stdin.php"]
+examples = ["/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php"]
+link = "https://nvd.nist.gov/vuln/detail/CVE-2017-9841"
+
+[[rule]]
+id = "laravel-ignition"
+why = "tried to run code through a Laravel debugging tool"
+path_contains = ["/_ignition/execute-solution"]
+examples = ["/_ignition/execute-solution"]
+link = "https://nvd.nist.gov/vuln/detail/CVE-2021-3129"
+
+[[rule]]
+id = "tp-link-router"
+why = "tried to take over a TP-Link router"
+path_contains = ["/cgi-bin/luci/;stok=/locale"]
+examples = ["/cgi-bin/luci/;stok=/locale?form=country&operation=write"]
+link = "https://nvd.nist.gov/vuln/detail/CVE-2023-1389"
+
+[[rule]]
+id = "gpon-router"
+why = "tried to sign in to a home fibre router"
+path_contains = ["/boaform/admin/formlogin", "/gponform/diag_form"]
+examples = ["/boaform/admin/formLogin", "/GponForm/diag_Form?images/"]
+
+[[rule]]
+id = "cloud-keys"
+why = "looked for cloud or container keys left on the website"
+path_contains = ["/.aws/credentials", "/.docker/config.json", "/.kube/config", "/.config/gcloud"]
+examples = ["/.aws/credentials", "/.kube/config"]
+
+[[rule]]
+id = "ssh-keys"
+why = "looked for private SSH keys left on the website"
+path_contains = ["/.ssh/id_", "/id_rsa", "/id_ed25519"]
+examples = ["/.ssh/id_ed25519", "/id_rsa"]
+
+[[rule]]
+id = "env-variants"
+why = "looked for copies of a settings file that holds passwords"
+path_contains = ["/.env.production", "/.env.local", "/.env.backup", "/.env.bak", "/.env.old"]
+examples = ["/api/.env.production", "/.env.bak"]
+
+[[rule]]
+id = "wordpress-backup"
+why = "looked for a leftover copy of the WordPress settings"
+path_contains = ["/wp-config.php.", "/wp-config.php~", "/wp-config.bak", "/wp-config.old"]
+examples = ["/wp-config.php.bak", "/wp-config.php~"]
+
+[[rule]]
+id = "spring-memory-dump"
+why = "tried to download the memory of a Java application"
+path_contains = ["/actuator/heapdump"]
+examples = ["/actuator/heapdump"]

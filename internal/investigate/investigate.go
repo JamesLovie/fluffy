@@ -21,9 +21,9 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 
-	"fluffy/internal/config"
-	"fluffy/internal/safe"
-	"fluffy/internal/secret"
+	"github.com/JamesLovie/fluffy/internal/config"
+	"github.com/JamesLovie/fluffy/internal/safe"
+	"github.com/JamesLovie/fluffy/internal/secret"
 )
 
 type Case struct {

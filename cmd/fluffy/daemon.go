@@ -13,16 +13,17 @@ import (
 	"syscall"
 	"time"
 
-	"fluffy/internal/config"
-	"fluffy/internal/contain"
-	"fluffy/internal/control"
-	"fluffy/internal/decoy"
-	"fluffy/internal/engine"
-	"fluffy/internal/investigate"
-	"fluffy/internal/mend"
-	"fluffy/internal/notify"
-	"fluffy/internal/secret"
-	"fluffy/internal/watch"
+	"github.com/JamesLovie/fluffy/internal/config"
+	"github.com/JamesLovie/fluffy/internal/contain"
+	"github.com/JamesLovie/fluffy/internal/control"
+	"github.com/JamesLovie/fluffy/internal/decoy"
+	"github.com/JamesLovie/fluffy/internal/engine"
+	"github.com/JamesLovie/fluffy/internal/investigate"
+	"github.com/JamesLovie/fluffy/internal/lists"
+	"github.com/JamesLovie/fluffy/internal/mend"
+	"github.com/JamesLovie/fluffy/internal/notify"
+	"github.com/JamesLovie/fluffy/internal/secret"
+	"github.com/JamesLovie/fluffy/internal/watch"
 )
 
 func say(format string, a ...any) {
@@ -90,6 +91,9 @@ func runDaemon(_ []string, c config.Config) error {
 		return err
 	}
 
+	rl := lists.NewStore(c.StateDir)
+	_ = loadLists(rl, e) // a bad list is reported, and never stops the guard
+
 	var wg sync.WaitGroup
 	start := func(f func()) { wg.Add(1); go func() { defer wg.Done(); f() }() }
 	fail := make(chan error, 2)
@@ -104,7 +108,7 @@ func runDaemon(_ []string, c config.Config) error {
 		return done(err)
 	}
 	start(func() {
-		if err := control.Serve(ctx, ln, e); err != nil {
+		if err := control.Serve(ctx, ln, e, func() error { return loadLists(rl, e) }); err != nil {
 			fail <- err
 		}
 	})
@@ -140,6 +144,7 @@ func runDaemon(_ []string, c config.Config) error {
 	}
 	start(func() { sendAlerts(ctx, c, alerts) })
 	start(func() { checkUpdates(ctx, e) })
+	start(func() { refreshLists(ctx, rl, e) })
 
 	say("Fluffy is awake. Mode: %s. Firewall: %s. Model: %s.", c.Mode, fw.Name(), name)
 	if problem != "" {

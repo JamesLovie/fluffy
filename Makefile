@@ -1,4 +1,4 @@
-VERSION ?= 0.1.0-dev
+VERSION ?= 0.2.0-dev
 LDFLAGS = -s -w -X main.version=$(VERSION)
 
 .PHONY: build test firewall-test dist

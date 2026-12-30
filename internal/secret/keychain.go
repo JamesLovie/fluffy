@@ -8,7 +8,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"fluffy/internal/safe"
+	"github.com/JamesLovie/fluffy/internal/safe"
 )
 
 // The daemon runs as root and cannot open a person's login Keychain, so root
