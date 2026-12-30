@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/JamesLovie/fluffy/deploy"
 	"github.com/JamesLovie/fluffy/internal/config"
@@ -24,12 +25,21 @@ const (
 
 // The program that starts with full rights must sit where no other account can
 // replace it. On many Macs, /usr/local/bin belongs to the person who installed
-// Homebrew, so a private folder is used there.
-func serviceProgram() string {
+// Homebrew, and some Linux servers open it to everyone, so there is a private
+// folder to use instead.
+var (
+	privateMac   = "/Library/Application Support/Fluffy/bin/fluffy"
+	privateLinux = "/usr/lib/fluffy/fluffy"
+)
+
+func serviceProgram() (string, error) {
 	if runtime.GOOS == "darwin" {
-		return "/Library/Application Support/Fluffy/bin/fluffy"
+		return privateMac, private(filepath.Dir(filepath.Dir(filepath.Dir(privateMac))))
 	}
-	return unitProgram
+	if private(filepath.Dir(unitProgram)) == nil {
+		return unitProgram, nil
+	}
+	return privateLinux, private(filepath.Dir(filepath.Dir(privateLinux)))
 }
 
 func tool(name string, args ...string) error {
@@ -71,43 +81,76 @@ func private(dir string) error {
 	}
 }
 
-func installProgram() error {
+// installProgram copies this program to a safe place and returns its path.
+func installProgram() (string, error) {
 	self, err := os.Executable()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if self, err = filepath.EvalSymlinks(self); err != nil {
-		return err
+		return "", err
 	}
-	to := serviceProgram()
+	to, err := serviceProgram()
+	if err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		return err
+		return "", err
 	}
 	if err := private(filepath.Dir(to)); err != nil {
-		return err
+		return "", err
 	}
 	if self == to {
-		return nil
+		return to, nil
 	}
 	b, err := os.ReadFile(self)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return safe.WriteFile(to, b, 0o755)
+	return to, safe.WriteFile(to, b, 0o755)
 }
 
+// loaded reports whether launchd still holds the service, running or stopping.
+func loaded() bool { return tool("launchctl", "print", "system/"+launchdLabel) == nil }
+
 func startService() error {
-	if runtime.GOOS == "darwin" {
-		return tool("launchctl", "bootstrap", "system", launchdFile)
+	if runtime.GOOS != "darwin" {
+		return tool("systemctl", "restart", "fluffy.service")
 	}
-	return tool("systemctl", "restart", "fluffy.service")
+	if loaded() {
+		return tool("launchctl", "kickstart", "system/"+launchdLabel)
+	}
+	var err error
+	for range 10 {
+		// Just after a stop, launchd can refuse for a moment.
+		if err = tool("launchctl", "bootstrap", "system", launchdFile); err == nil {
+			return nil
+		}
+		time.Sleep(time.Second)
+	}
+	return err
 }
 
 func stopService() error {
-	if runtime.GOOS == "darwin" {
-		return tool("launchctl", "bootout", "system/"+launchdLabel)
+	if runtime.GOOS != "darwin" {
+		return tool("systemctl", "stop", "fluffy.service")
 	}
-	return tool("systemctl", "stop", "fluffy.service")
+	if !loaded() {
+		return nil
+	}
+	err := tool("launchctl", "bootout", "system/"+launchdLabel)
+	// launchd answers before the program has gone. It gives up waiting for a
+	// program after 20 seconds and ends it.
+	for range 60 {
+		if !loaded() {
+			return nil
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if err == nil {
+		err = errors.New("Fluffy did not stop within 30 seconds")
+	}
+	return err
 }
 
 func installService(path string) error {
@@ -117,18 +160,21 @@ func installService(path string) error {
 	if _, err := config.Load(path); err != nil {
 		return fmt.Errorf("settings: %w", err)
 	}
-	if err := installProgram(); err != nil {
+	program, err := installProgram()
+	if err != nil {
 		return err
 	}
 	if runtime.GOOS == "darwin" {
-		if err := safe.WriteFile(launchdFile, []byte(strings.ReplaceAll(deploy.Launchd, unitProgram, serviceProgram())), 0o644); err != nil {
+		if err := safe.WriteFile(launchdFile, []byte(strings.ReplaceAll(deploy.Launchd, unitProgram, program)), 0o644); err != nil {
 			return err
 		}
-		_ = stopService() // an older copy may be running
+		if err := stopService(); err != nil { // an older copy may be running
+			return err
+		}
 		_ = tool("launchctl", "enable", "system/"+launchdLabel)
 		return startService()
 	}
-	if err := safe.WriteFile(systemdFile, []byte(deploy.Systemd), 0o644); err != nil {
+	if err := safe.WriteFile(systemdFile, []byte(strings.ReplaceAll(deploy.Systemd, unitProgram, program)), 0o644); err != nil {
 		return err
 	}
 	if err := tool("systemctl", "daemon-reload"); err != nil {
@@ -141,7 +187,9 @@ func installService(path string) error {
 }
 
 func removeService() error {
-	_ = stopService()
+	if err := stopService(); err != nil && runtime.GOOS == "darwin" {
+		return err
+	}
 	file := systemdFile
 	if runtime.GOOS == "darwin" {
 		file = launchdFile
@@ -154,7 +202,10 @@ func removeService() error {
 		return err
 	}
 	if runtime.GOOS == "darwin" {
-		return os.Remove(serviceProgram())
+		return os.Remove(privateMac)
+	}
+	if err := os.RemoveAll(filepath.Dir(privateLinux)); err != nil {
+		return err
 	}
 	return tool("systemctl", "daemon-reload")
 }
@@ -181,7 +232,9 @@ func runService(args []string, path string) error {
 		err, done = stopService(), "Stopped until the next start of this machine, or \"sudo fluffy service start\"."
 	case "restart":
 		if runtime.GOOS == "darwin" {
-			_ = stopService()
+			if err = stopService(); err != nil {
+				return err
+			}
 		}
 		err, done = startService(), "Restarted."
 	case "remove":

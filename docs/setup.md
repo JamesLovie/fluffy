@@ -13,6 +13,8 @@ sudo fluffy service logs
 
 On Linux this uses systemd, and you need `nftables`, which most current systems include. Fluffy adds one table of its own, called `fluffy`, and leaves your other rules alone.
 
+If other accounts can change `/usr/local/bin`, the background copy goes in `/usr/lib/fluffy` instead.
+
 On a Mac this uses launchd. The background copy lives in `/Library/Application Support/Fluffy/bin`, because on some Macs an ordinary account can change `/usr/local/bin`. Fluffy uses the firewall built into macOS (`pf`), in a section of its own. It does not edit `/etc/pf.conf`. On a Mac, blocks are lifted while Fluffy is stopped and come back when it starts.
 
 A home Mac that runs no website and has Remote Login off gives attackers little to touch. Fluffy then mostly watches important system files.
