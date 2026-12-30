@@ -1,0 +1,38 @@
+# Fluffy settings for the container in docker-compose.yml.
+# This file must belong to root: sudo chown root fluffy.container.toml
+mode = "watch"
+state_dir = "/var/lib/fluffy"
+
+[[log]]
+type = "web"
+path = "/host/log/nginx/access.log"
+
+[[log]]
+type = "ssh"
+path = "/host/log/auth.log"
+
+[files]
+enabled = true
+paths = ["/host/etc/passwd", "/host/etc/shadow", "/host/etc/sudoers", "/host/etc/sudoers.d", "/host/etc/ssh/sshd_config", "/host/etc/cron.d", "/host/etc/systemd/system"]
+every = "1m"
+
+[decoy]
+enabled = true
+listen = "127.0.0.1:8088"
+trusted_proxies = ["127.0.0.1", "::1"]
+
+[firewall]
+backend = "nftables"
+block_for = "1h"
+never_block = []
+max_automatic_blocks_per_hour = 20
+
+[model]
+provider = "none"
+# A model on the same machine:
+# provider = "ollama"
+# name = "NAME-FROM-ollama-list"
+# base_url = "http://127.0.0.1:11434"
+# A hosted model, with the key mounted as a secret:
+# provider = "anthropic"
+# api_key = "file:/run/secrets/model_key"

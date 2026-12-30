@@ -1,0 +1,6 @@
+/dist/
+/fluffy
+*.log
+.env
+secrets/
+.DS_Store

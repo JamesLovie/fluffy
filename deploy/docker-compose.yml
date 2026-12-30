@@ -1,0 +1,29 @@
+# Fluffy in a Linux container, guarding the machine it runs on.
+# It has the host's network and may change the host's firewall, because that is
+# its job. Everything else is taken away. See docs/setup.md first.
+services:
+  fluffy:
+    build: ..
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add:
+      - NET_ADMIN        # block addresses
+      - DAC_READ_SEARCH  # read logs that belong to other accounts
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    volumes:
+      - ./fluffy.container.toml:/etc/fluffy/fluffy.toml:ro
+      - /var/log:/host/log:ro
+      - /etc:/host/etc:ro
+      - fluffy-state:/var/lib/fluffy
+    # Only for a hosted model. Put the key in the file named below, then uncomment.
+    # secrets: [model_key]
+
+volumes:
+  fluffy-state:
+
+# secrets:
+#   model_key:
+#     file: ./secrets/model_key
