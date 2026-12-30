@@ -19,12 +19,12 @@ func TestTextRemovesTerminalTricks(t *testing.T) {
 
 func TestRedact(t *testing.T) {
 	for in, secret := range map[string]string{
-		"/login?user=a&password=hunter22&x=1": "hunter22",
-		"/cb?access_token=abc123def":          "abc123def",
-		"/reset?code=998877":                  "998877",
-		"Authorization: Bearer abcdefgh12345": "abcdefgh12345",
-		"key sk-ant-REDACTED":                 "sk-ant-api03",
-		"AKIAABCDEFGHIJKLMNOP":                "AKIAABCDEFGHIJKLMNOP",
+		"/login?user=a&password=hunter22&x=1":    "hunter22",
+		"/cb?access_token=abc123def":             "abc123def",
+		"/reset?code=998877":                     "998877",
+		"Authorization: Bearer abcdefgh12345":    "abcdefgh12345",
+		"key sk-" + "ant-api03-abcdefgh12345678": "api03-abcdefgh",
+		"AKIAABCDEFGHIJKLMNOP":                   "AKIAABCDEFGHIJKLMNOP",
 	} {
 		if got := Redact(in); strings.Contains(got, secret) || !strings.Contains(got, "[hidden]") {
 			t.Errorf("Redact(%q) = %q", in, got)

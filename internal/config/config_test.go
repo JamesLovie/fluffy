@@ -24,7 +24,7 @@ func TestModelSettings(t *testing.T) {
 		"provider='ollama'\nname='m'\nbase_url='http://ollama.example.com'",
 		"provider='anthropic'\nbase_url='http://api.anthropic.com'",
 		"provider='anthropic'\nbase_url='https://user:pw@x.com'",
-		"provider='anthropic'\napi_key='sk-ant-REDACTED'",
+		"provider='anthropic'\napi_key='sk-" + "ant-SECRET-abcdefgh12345678'",
 		"provider='anthropic'\ntypo=1",
 	}
 	for _, s := range bad {
@@ -36,7 +36,7 @@ func TestModelSettings(t *testing.T) {
 		}
 	}
 	// A key pasted without quotes breaks the file; the error must not quote it.
-	if _, err := Parse([]byte("[model]\napi_key = sk-ant-REDACTED")); err == nil || strings.Contains(err.Error(), "SECRET") {
+	if _, err := Parse([]byte("[model]\napi_key = sk-" + "ant-SECRET-abcdefgh12345678")); err == nil || strings.Contains(err.Error(), "SECRET") {
 		t.Errorf("%v", err)
 	}
 }

@@ -51,11 +51,11 @@ func TestFileStore(t *testing.T) {
 }
 
 func TestPastedKeyIsRefusedWithoutRepeatingIt(t *testing.T) {
-	for _, k := range []string{"sk-ant-REDACTED", "store:", "file:relative", "env:A B", "http://x"} {
+	for _, k := range []string{"sk-" + "ant-SECRET-abcdefgh12345678", "store:", "file:relative", "env:A B", "http://x"} {
 		err := CheckRef(k)
 		if err == nil {
 			t.Errorf("accepted %q", k)
-		} else if strings.Contains(err.Error(), "sk-ant") {
+		} else if strings.Contains(err.Error(), "SECRET") {
 			t.Error("the error repeats the key")
 		}
 	}
